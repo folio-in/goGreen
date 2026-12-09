@@ -91,20 +91,21 @@ const run = async () => {
     return;
   }
 
-  const baseEnv = Object.fromEntries(
-    Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_"))
-  );
+  try {
+    for (let i = 0; i < dates.length; i++) {
+      const date = dates[i];
+      await jsonfile.writeFile(dataPath, { date, index: i + 1 });
+      process.env.GIT_AUTHOR_DATE = date;
+      process.env.GIT_COMMITTER_DATE = date;
+      await git.commit(date, ["data.json"], { "--date": date });
 
-  for (let i = 0; i < dates.length; i++) {
-    const date = dates[i];
-    await jsonfile.writeFile(dataPath, { date, index: i + 1 });
-    await git
-      .env({ ...baseEnv, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date })
-      .commit(date, ["data.json"], { "--date": date });
-
-    if ((i + 1) % 100 === 0 || i + 1 === dates.length) {
-      console.log(`Committed ${i + 1}/${dates.length} (${date})`);
+      if ((i + 1) % 100 === 0 || i + 1 === dates.length) {
+        console.log(`Committed ${i + 1}/${dates.length} (${date})`);
+      }
     }
+  } finally {
+    delete process.env.GIT_AUTHOR_DATE;
+    delete process.env.GIT_COMMITTER_DATE;
   }
 
   if (noPush) {
