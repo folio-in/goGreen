@@ -91,11 +91,15 @@ const run = async () => {
     return;
   }
 
+  const baseEnv = Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => k !== "GIT_EDITOR")
+  );
+
   for (let i = 0; i < dates.length; i++) {
     const date = dates[i];
     await jsonfile.writeFile(dataPath, { date, index: i + 1 });
     await git
-      .env({ ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date })
+      .env({ ...baseEnv, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date })
       .commit(date, ["data.json"], { "--date": date });
 
     if ((i + 1) % 100 === 0 || i + 1 === dates.length) {
