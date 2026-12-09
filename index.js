@@ -92,7 +92,7 @@ const run = async () => {
   }
 
   const baseEnv = Object.fromEntries(
-    Object.entries(process.env).filter(([k]) => k !== "GIT_EDITOR")
+    Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_"))
   );
 
   for (let i = 0; i < dates.length; i++) {
