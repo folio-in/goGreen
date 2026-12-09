@@ -28,31 +28,43 @@ const pickDailyCommitCount = (isWeekend) => {
 };
 
 /**
- * Generates chronologically ordered commit timestamps across the past `days` days,
- * strictly capped before `now` so no future commits are created.
+ * Generates chronologically ordered commit timestamps across `[from..to]` (or
+ * the past `days` days), strictly capped before `now` so no future commits are created.
  */
-const buildCommitDates = (days = 365) => {
+const buildCommitDates = ({ days = 365, from = null, to = null } = {}) => {
   const now = moment();
   const maxAllowed = now.clone().subtract(1, "minute");
+  const startDay = from
+    ? moment(from, "YYYY-MM-DD", true).startOf("day")
+    : now.clone().subtract(days - 1, "days").startOf("day");
+  const endDay = to
+    ? moment(to, "YYYY-MM-DD", true).startOf("day")
+    : now.clone().startOf("day");
+
+  if (!startDay.isValid() || !endDay.isValid() || startDay.isAfter(endDay)) {
+    throw new Error(`Invalid date range: from=${from ?? "auto"} to=${to ?? "auto"}`);
+  }
+
+  const endsToday = endDay.isSame(now, "day");
   const dates = [];
 
-  for (let daysAgo = days - 1; daysAgo >= 0; daysAgo--) {
-    const dayStart = now.clone().subtract(daysAgo, "days").startOf("day");
+  for (let dayStart = startDay.clone(); !dayStart.isAfter(endDay); dayStart.add(1, "days")) {
     const dayOfWeek = dayStart.day(); // 0 = Sun, 6 = Sat
     const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+    const isToday = dayStart.isSame(now, "day");
+    const daysToToday = now.clone().startOf("day").diff(dayStart, "days");
 
     // Keep recent days active and vary activity naturally across the year.
-    const activeProbability = daysAgo <= 4 ? 1.0 : isWeekend ? 0.78 : 0.92;
+    const activeProbability = endsToday && daysToToday >= 0 && daysToToday <= 4 ? 1.0 : isWeekend ? 0.78 : 0.92;
     if (random.float(0, 1) > activeProbability) {
       continue;
     }
 
     const count = pickDailyCommitCount(isWeekend);
-    const maxSeconds =
-      daysAgo === 0
-        ? Math.max(60, maxAllowed.diff(dayStart, "seconds"))
-        : 22 * 3600 + 59 * 60;
-    const minSeconds = daysAgo === 0 ? Math.min(8 * 3600, Math.floor(maxSeconds / 2)) : 9 * 3600;
+    const maxSeconds = isToday
+      ? Math.max(60, maxAllowed.diff(dayStart, "seconds"))
+      : 22 * 3600 + 59 * 60;
+    const minSeconds = isToday ? Math.min(8 * 3600, Math.floor(maxSeconds / 2)) : 9 * 3600;
 
     const offsets = [];
     for (let i = 0; i < count; i++) {
@@ -81,10 +93,15 @@ const run = async () => {
   const dryRun = args.includes("--dry-run");
   const noPush = args.includes("--no-push");
   const daysArg = args.find((a) => a.startsWith("--days="));
+  const fromArg = args.find((a) => a.startsWith("--from="));
+  const toArg = args.find((a) => a.startsWith("--to="));
   const days = daysArg ? Math.max(1, parseInt(daysArg.split("=")[1], 10) || 365) : 365;
+  const from = fromArg ? fromArg.split("=")[1] : null;
+  const to = toArg ? toArg.split("=")[1] : null;
 
-  const dates = buildCommitDates(days);
-  console.log(`Planned ${dates.length} commits across the past ${days} days.`);
+  const dates = buildCommitDates({ days, from, to });
+  const rangeLabel = from || to ? `${from ?? "start"} to ${to ?? "today"}` : `past ${days} days`;
+  console.log(`Planned ${dates.length} commits across ${rangeLabel}.`);
 
   if (dryRun) {
     console.log(`First: ${dates[0] ?? "none"} | Last: ${dates[dates.length - 1] ?? "none"}`);
